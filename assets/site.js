@@ -7,7 +7,7 @@ const html=document.documentElement;
 
 /* testata: ombra quando la pagina scorre */
 const hd=$('.hd');
-const onScroll=()=>{if(hd)hd.classList.toggle('sc',scrollY>8)};
+const onScroll=()=>{if(hd)hd.classList.toggle('scrolled',scrollY>8)};
 addEventListener('scroll',onScroll,{passive:true});onScroll();
 
 /* tendine del menu */
