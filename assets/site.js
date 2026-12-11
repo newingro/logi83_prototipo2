@@ -86,34 +86,74 @@ $$('.mapw').forEach(w=>{const map=$('.map',w);if(!map)return;
  w.addEventListener('mouseover',e=>{const t=e.target.closest('[data-city]');if(t)hl(t.dataset.city,true)});
  w.addEventListener('mouseout',e=>{const t=e.target.closest('[data-city]');if(t)hl(t.dataset.city,false)})});
 
+/* Google Ads: da dove arriva la visita (gclid, utm_*, kw) va con l'evento del modulo. Resta per tutta la visita
+   (sessionStorage, solo questa scheda) solo con il consenso Marketing; senza, vale solo sulla pagina di arrivo. */
+const mkt=()=>!!(window.L83_C&&window.L83_C.m);
+const AT=(()=>{let a={};try{if(mkt())a=JSON.parse(sessionStorage.getItem('l83-at')||'{}')}catch(e){}
+ const q=new URLSearchParams(location.search),n={};['gclid','gbraid','wbraid','utm_source','utm_medium','utm_campaign','utm_term','utm_content','kw'].forEach(k=>{let v=q.get(k);if(v&&k==='kw')v=v.toLowerCase().replace(/[^a-z0-9-]/g,'');if(v)n[k]=v.slice(0,200)});
+ if(Object.keys(n).length)a=Object.assign(n,{landing:location.pathname});return a})();
+const keepAT=()=>{try{if(mkt()&&Object.keys(AT).length)sessionStorage.setItem('l83-at',JSON.stringify(AT));else if(!mkt())sessionStorage.removeItem('l83-at')}catch(e){}};
+keepAT();document.addEventListener('l83:consent',keepAT);
+window.L83_AT=AT;
+/* conversioni Google Ads: inserire 'AW-XXXXXXXXX/etichetta' quando l'account le avrà; vuoto = solo eventi in dataLayer */
+window.L83_ADS=window.L83_ADS||{lead:'',corso:'',call:''};
+const push=o=>{window.dataLayer=window.dataLayer||[];dataLayer.push(Object.assign(o,AT))};
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="tel:"]');if(!a)return;
+ push({event:'click_to_call',pagina:location.pathname});
+ if(L83_ADS.call&&window.gtag)gtag('event','conversion',{send_to:L83_ADS.call})});
+
 /* moduli: un solo passo, convalida in pagina; non inviano dati, mostrano solo la conferma */
 const label=f=>{const l=f.id&&$('label[for="'+f.id+'"]');return l?l.childNodes[0].textContent.trim():f.name};
-function msg(f){const v=f.value.trim();
+const gval=g=>$$('input:checked',g).map(i=>i.value);
+function msg(f){
+ if(f.matches('fieldset[data-group]')){const leg=$('legend',f).childNodes[0].textContent.trim();
+  return f.dataset.req&&!gval(f).length?(($('input',f)||{}).type==='radio'?'Scegliete una risposta per «':'Scegliete almeno una voce per «')+leg+'».':''}
+ const v=f.value.trim();
  if(f.type==='checkbox')return f.checked?'':'Per inviare serve il consenso al trattamento dei dati.';
  if(f.required&&!v)return f.tagName==='SELECT'?'Scegliete un\'opzione per «'+label(f)+'».':'Compilate il campo «'+label(f)+'».';
  if(v&&f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v))return 'Inserite un indirizzo email valido, ad esempio nome@azienda.it.';
  if(v&&f.type==='tel'&&(v.replace(/\D/g,'').length<6||/[^\d\s+().\/-]/.test(v)))return 'Inserite un numero di telefono valido, ad esempio 0574 123456.';
  return ''}
-function show(f,m){const e=$('#'+f.id+'-e');if(!e)return;
+function show(f,m){const e=$('#'+f.id+'-e');if(!e)return;const grp=f.matches('fieldset');
  const d=(f.getAttribute('aria-describedby')||'').split(' ').filter(x=>x&&x!==e.id);
- if(m){e.textContent=m;e.hidden=false;f.setAttribute('aria-invalid','true');d.push(e.id)}else{e.textContent='';e.hidden=true;f.removeAttribute('aria-invalid')}
+ if(m){e.textContent=m;e.hidden=false;f.setAttribute(grp?'data-invalid':'aria-invalid','true');d.push(e.id)}else{e.textContent='';e.hidden=true;f.removeAttribute(grp?'data-invalid':'aria-invalid')}
+ if(grp)return;
  if(d.length)f.setAttribute('aria-describedby',d.join(' '));else f.removeAttribute('aria-describedby')}
+/* preset delle landing (data-preset del modulo e varianti ?kw= predefinite): solo valori già presenti tra le opzioni */
+function preset(fm){let P={};try{P=JSON.parse(fm.dataset.preset||'{}')}catch(e){}if(window.LP_PRESET)Object.assign(P,window.LP_PRESET);
+ Object.entries(P).forEach(([k,v])=>{const sel=fm.querySelector('select[name="'+k+'"]');
+  if(sel){const o=[...sel.options].find(o=>o.text===v);if(o)sel.value=o.value||o.text;return}
+  const L=Array.isArray(v)?v:[v];$$('input[name="'+k+'"]',fm).forEach(i=>{if(L.includes(i.value))i.checked=true})})}
 $$('form.form').forEach(fm=>{
- const fields=$$('input,select,textarea',fm);let tried=false;
- fields.forEach(f=>{const ev=f.type==='checkbox'||f.tagName==='SELECT'?'change':'blur';
-  f.addEventListener(ev,()=>{if(tried||f.value.trim())show(f,msg(f))});
-  f.addEventListener('input',()=>{if(f.getAttribute('aria-invalid')==='true')show(f,msg(f))})});
+ if(fm.dataset.lp)preset(fm);
+ const fields=[...$$('input:not(fieldset input),select,textarea',fm),...$$('fieldset[data-group]',fm)];let tried=false;
+ fields.forEach(f=>{const grp=f.matches('fieldset'),ev=grp||f.type==='checkbox'||f.tagName==='SELECT'?'change':'blur';
+  f.addEventListener(ev,()=>{if(tried||grp||f.value.trim())show(f,msg(f))});
+  if(!grp)f.addEventListener('input',()=>{if(f.getAttribute('aria-invalid')==='true')show(f,msg(f))})});
  fm.addEventListener('submit',e=>{e.preventDefault();tried=true;
   const bad=fields.map(f=>{const m=msg(f);show(f,m);return m?[f,m]:null}).filter(Boolean);
   const sum=$('.esum',fm);
   if(bad.length){sum.innerHTML='<h4>'+(bad.length===1?'C\'è un campo da correggere':'Ci sono '+bad.length+' campi da correggere')+'</h4><ul>'+
-   bad.map(([f,m])=>'<li><a href="#'+f.id+'">'+m+'</a></li>').join('')+'</ul>';sum.hidden=false;sum.focus();
-   $$('a',sum).forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();const t=document.getElementById(a.getAttribute('href').slice(1));if(t){t.focus();t.scrollIntoView({block:'center',behavior:RM?'auto':'smooth'})}}));return}
+   bad.map(([f,m])=>'<li><a href="#'+f.id+'"></a></li>').join('')+'</ul>';$$('a',sum).forEach((a,i)=>a.textContent=bad[i][1]);sum.hidden=false;sum.focus();
+   $$('a',sum).forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();let t=document.getElementById(a.getAttribute('href').slice(1));if(t&&t.matches('fieldset'))t=$('input',t);if(t){t.focus();t.scrollIntoView({block:'center',behavior:RM?'auto':'smooth'})}}));return}
   sum.hidden=true;
+  /* landing: evento di conversione con i dati utili alla campagna (mai nome, email o telefono) */
+  if(fm.dataset.lp){const ev=fm.dataset.event,o={event:ev,pagina:fm.dataset.lp,modulo:fm.dataset.kind};
+   ['settore','area','pallet','posti','obiettivo','piattaforma','ordini','persone','sede','mansione'].forEach(k=>{const el=fm.querySelector('[name="'+k+'"]');if(el&&el.value)o[k]=el.value});
+   ['sistemi','servizi','corsi'].forEach(k=>{const g=fm.querySelector('fieldset[data-group="'+k+'"]');if(g&&gval(g).length)o[k]=gval(g).join(', ')});
+   const chi=fm.querySelector('fieldset[data-group="chi"]');if(chi){const v=gval(chi)[0]||'';o.chi=/azienda/i.test(v)?'azienda':/lavoratore/i.test(v)?'lavoratore':'cerca_lavoro'}
+   push(o);const cv=L83_ADS[{generate_lead:'lead',richiesta_corso:'corso'}[ev]];if(cv&&window.gtag)gtag('event','conversion',{send_to:cv})}
   fm.classList.add('done');fm.removeAttribute('novalidate');
-  fm.innerHTML='<div class="okm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4L18 8.5"/></svg></div><h3 tabindex="-1">'+fm.dataset.okTitle+'</h3><p>'+fm.dataset.okText+'</p><p role="status" class="sr">'+fm.dataset.okTitle+'</p>';
+  fm.innerHTML='<div class="okm" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4L18 8.5"/></svg></div><h3 tabindex="-1"></h3><p></p><p role="status" class="sr"></p>';
+  $('h3',fm).textContent=fm.dataset.okTitle;$('p',fm).textContent=fm.dataset.okText;$('p.sr',fm).textContent=fm.dataset.okTitle;
   const h=$('h3',fm);h.focus({preventScroll:true});fm.scrollIntoView({block:'center',behavior:RM?'auto':'smooth'})});
 });
+/* landing su telefono: barra fissa «Chiama / modulo», nascosta quando il modulo è già sullo schermo */
+const lpbar=$('#lpbar'),lpf=$('#lpf');
+if(lpbar&&lpf&&'IntersectionObserver' in window){let seen=false,past=false;
+ const upd=()=>lpbar.classList.toggle('on',past&&!seen);
+ new IntersectionObserver(es=>{seen=es[0].isIntersecting;upd()},{threshold:.15}).observe(lpf);
+ addEventListener('scroll',()=>{const p=scrollY>innerHeight*.5;if(p!==past){past=p;upd()}},{passive:true})}
 /* argomento già scelto dai link (?argomento=corsi) */
 const arg=new URLSearchParams(location.search).get('argomento'),sel=$('#ct-argomento');
 if(arg&&sel){const o=[...sel.options].find(o=>o.text.toLowerCase().includes(arg.toLowerCase()));if(o)sel.value=o.value||o.text}

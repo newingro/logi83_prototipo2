@@ -1,7 +1,8 @@
 """Logi83, prototipo di fascia intermedia: genera tutte le pagine HTML statiche del sito.
 Testi, numeri, foto e loghi vengono da logi83_1 (sorgenti/sito/mk_site.py).
 Uso: python3 sorgenti/build.py  (scrive le pagine nella radice del repository)"""
-import os, re, json, hashlib
+import os, re, sys, json, hashlib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from html import escape as E
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..')) + '/'
@@ -710,12 +711,144 @@ def p_404():
          '<div class="ctas"><a class="btn" href="/">Home</a><a class="btn line" href="/servizi">Servizi</a><a class="btn line" href="/contatti">Contatti</a></div></div></section>')
     page('/404', 'Pagina non trovata', 'Pagina non trovata', None, m)
 
+# ------------------------------------------------------------------ landing per le campagne (fuori dal menu)
+from campagne_dati import LP, SIDE_B2B as LP_SIDE_B2B
+AREE_LP = ['Toscana', 'Veneto', 'Lombardia', 'Emilia-Romagna', 'Marche', 'Liguria', 'Altra regione']
+SETT_LP = ['Food & Beverage', 'Abbigliamento e fashion', 'Arredamento', 'Cosmetica', 'E-commerce', 'Produzione industriale', 'Altro']
+SEDI_LP = ['Prato', 'Firenze', 'Arezzo', 'Verona', 'Mantova', 'Altra sede']
+CORSI_LP = ['Sicurezza in magazzino', 'Carrelli elevatori', 'Picking e preparazione ordini', 'Ricevimento e spedizione', 'Coordinamento e KPI']
+
+def grp(fid, label, kind, opts, req=True, name=None, full=True):
+    """Gruppo di scelte (radio o checkbox) con legenda ed errore."""
+    nm = name or fid.split('-', 1)[1]
+    t = 'radio' if kind == 'radio' else 'checkbox'
+    return ('<fieldset class="fld grp%s" id="%s" data-group="%s"%s aria-describedby="%s-e"><legend>%s%s</legend><div class="chs">%s</div><p class="err" id="%s-e" hidden></p></fieldset>') % (
+        ' full' if full else '', fid, nm, ' data-req="1"' if req else '', fid, E(label),
+        '' if req else ' <span class="opt">(facoltativo)</span>' if kind == 'radio' else ' <span class="opt">(anche più di una)</span>',
+        ''.join('<label><input type="%s" name="%s" value="%s"><span>%s</span></label>' % (t, nm, E(o), E(o)) for o in opts), fid)
+
+def lp_fields(kind, f):
+    nome, email = field(f + '-nome', 'Nome e cognome', auto='name'), field(f + '-email', 'Email di lavoro', 'email', auto='email')
+    azienda = field(f + '-azienda', 'Azienda', auto='organization')
+    tel_opt = field(f + '-telefono', 'Telefono', 'tel', req=False, auto='tel')
+    if kind == 'commessa':
+        return [field(f + '-settore', 'Settore', 'select', opts=SETT_LP), field(f + '-area', 'Dove serve il servizio?', 'select', opts=AREE_LP),
+                field(f + '-pallet', 'Pallet movimentati al mese', 'select', req=False, opts=['Meno di 500', '500–2.000', '2.000–5.000', 'Oltre 5.000'], full=True),
+                nome, azienda, email, field(f + '-telefono', 'Telefono', 'tel', auto='tel')]
+    if kind == 'deposito':
+        return [field(f + '-merce', 'Che merce volete depositare?', full=True), field(f + '-area', 'In quale zona?', 'select', opts=['Mantova', 'Verona', 'Arezzo', 'Firenze', 'Prato', 'Altra zona']),
+                field(f + '-posti', 'Posti pallet a stock', 'select', req=False, opts=['Meno di 200', '200–1.000', '1.000–5.000', 'Oltre 5.000']),
+                nome, azienda, email, tel_opt]
+    if kind == 'consulenza':
+        return [field(f + '-obiettivo', 'Cosa volete ottenere?', 'select', opts=['Ridurre i costi', 'Riorganizzare layout e ubicazioni', 'Aumentare la produttività', 'Misurare il servizio con KPI', 'Valutare l\'outsourcing'], full=True),
+                nome, azienda, email, tel_opt]
+    if kind == 'software':
+        return [grp(f + '-sistemi', 'Quali sistemi usate?', 'check', ['ERP', 'WMS', 'Gestionale HR', 'Piattaforma e-commerce']),
+                field(f + '-persone', 'Persone in magazzino', 'select', req=False, opts=['Meno di 20', '20–100', 'Oltre 100'], full=True),
+                nome, azienda, email, tel_opt]
+    if kind == 'ecommerce':
+        return [field(f + '-piattaforma', 'Piattaforma', 'select', opts=['Shopify', 'WooCommerce', 'Magento', 'PrestaShop', 'Altra']),
+                field(f + '-ordini', 'Ordini al giorno', 'select', opts=['Meno di 100', '100–500', '500–2.000', 'Oltre 2.000']),
+                grp(f + '-servizi', 'Servizi che vi servono', 'check', ['Stoccaggio', 'Picking e imballo', 'Confezioni personalizzate', 'Gestione resi'], req=False),
+                nome, azienda, email, tel_opt]
+    if kind == 'corsi':
+        return [grp(f + '-chi', 'Chi siete?', 'radio', ['Un\'azienda', 'Un lavoratore o una lavoratrice', 'Cerco lavoro in magazzino']),
+                grp(f + '-corsi', 'Corsi che vi interessano', 'check', CORSI_LP),
+                field(f + '-persone', 'Quante persone?', 'select', req=False, opts=['1', '2–5', '6–15', 'Oltre 15']), field(f + '-sede', 'Sede preferita', 'select', req=False, opts=SEDI_LP),
+                nome, field(f + '-email', 'Email', 'email', auto='email'), tel_opt]
+    if kind == 'lavoro':
+        return [field(f + '-mansione', 'Che lavoro cercate?', 'select', opts=['Magazziniere', 'Carrellista', 'Addetto al picking', 'Impiegato logistico']),
+                field(f + '-sede', 'Sede preferita', 'select', opts=SEDI_LP), nome, field(f + '-telefono', 'Telefono', 'tel', auto='tel'),
+                field(f + '-email', 'Email', 'email', req=False, auto='email', full=True)]
+
+LP_FORM_TITLE = {'commessa': 'Analisi di fattibilità', 'deposito': 'Richiesta di spazi', 'consulenza': 'Richiesta di consulenza', 'software': 'Richiesta di demo',
+                 'ecommerce': 'Preventivo per il vostro shop', 'corsi': 'Informazioni sui corsi', 'lavoro': 'Candidatura'}
+LP_OK = {'commessa': ('Grazie, la richiesta è arrivata', 'Un consulente vi contatta entro 24 ore lavorative per completare l\'analisi.'),
+         'deposito': ('Richiesta ricevuta', 'Verifichiamo la disponibilità di spazi nella zona che avete indicato e vi inviamo una proposta.'),
+         'consulenza': ('Grazie, parliamo del vostro magazzino', 'Un consulente vi contatta per fissare un primo incontro.'),
+         'software': ('Richiesta di demo ricevuta', 'Vi contattiamo per fissare la demo e verificare il collegamento con i sistemi che usate.'),
+         'ecommerce': ('Grazie, la richiesta è arrivata', 'Un consulente vi contatta entro 24 ore lavorative con il preventivo.'),
+         'corsi': ('Richiesta ricevuta', 'Vi inviamo il calendario e i dettagli dei corsi che avete scelto.'),
+         'lavoro': ('Candidatura ricevuta', 'La riceve l\'ufficio del personale della sede che avete scelto. Se il profilo è in linea vi chiamiamo per un colloquio.')}
+LP_EVENT = {'corsi': 'richiesta_corso', 'lavoro': 'candidatura'}   # tutte le altre: generate_lead
+
+def lp_form(k, L):
+    kind, f = L['form'], 'lp'
+    pr = (" data-preset='%s'" % E(json.dumps(L['preset'], ensure_ascii=False))) if L.get('preset') else ''
+    ok_t, ok_p = LP_OK[kind]
+    return ('<form class="form lpform" id="lpf" novalidate aria-labelledby="lpf-t" data-lp="%s" data-kind="%s" data-event="%s"%s data-ok-title="%s" data-ok-text="%s">'
+            '<h2 id="lpf-t">%s</h2><p class="req">Un minuto. I campi senza «facoltativo» sono obbligatori.</p><div class="esum" tabindex="-1" hidden></div><div class="fgr">%s'
+            '<div class="fld full chk"><input type="checkbox" id="lp-privacy" name="privacy" required aria-required="true">'
+            '<label for="lp-privacy">Ho letto la <a href="%s" target="_blank" rel="noopener">privacy policy</a> e acconsento a essere ricontattato.</label>'
+            '<p class="err" id="lp-privacy-e" hidden></p></div></div><button type="submit" class="btn">%s %s</button>'
+            '<p class="fnote">%s Preferite parlarne? <a href="%s">%s</a></p></form>') % (
+        '/campagne/' + k, kind, LP_EVENT.get(kind, 'generate_lead'), pr, E(ok_t), E(ok_p), E(LP_FORM_TITLE[kind]), ''.join(lp_fields(kind, f)),
+        PRIV, E(L['cta']), ARR, ico('phone'), TELH, TEL)
+
+def p_landing(k):
+    L = LP[k]
+    job = L['form'] == 'lavoro'
+    side = L.get('side') or (['Riceviamo la candidatura nella sede scelta.', 'Se il profilo è in linea vi chiamiamo.', 'Colloquio e formazione prima di iniziare.'] if job else LP_SIDE_B2B)
+    ads = L.get('ads')
+    kwjs = ''
+    if ads:   # ?kw=: solo varianti predefinite (titolo, sottotitolo, preset), mai testo libero dall'URL
+        V = {s: [v[0], v[1] if len(v) > 1 else None, v[2] if len(v) > 2 else None] for s, v in ads['kw'].items()}
+        kwjs = ("<script>(function(){var V=%s,k=(new URLSearchParams(location.search).get('kw')||'').toLowerCase(),v=Object.prototype.hasOwnProperty.call(V,k)&&V[k];if(!v)return;"
+                "var h=document.getElementById('lph1');h.textContent='';v[0].split(' ').forEach(function(w,i){var o=document.createElement('span'),s=document.createElement('span');"
+                "o.className='w';s.style.setProperty('--i',i);s.textContent=w;o.appendChild(s);h.appendChild(o);h.appendChild(document.createTextNode(' '))});"
+                "if(v[1])document.getElementById('lpsub').textContent=v[1];if(v[2])window.LP_PRESET=v[2];document.title=v[0]+' · Logi83'})()</script>") % json.dumps(V, ensure_ascii=False).replace('</', '<\\/')
+    proof = ''.join('<li><b>%s</b><span>%s</span></li>' % (n, l) for n, l in [('600', 'persone al lavoro'), ('450', 'mezzi'), ('50+', 'magazzini gestiti'), ('30+', 'KPI di magazzino')])
+    m = ('<section class="lph"><div class="lphi">%s</div><div class="wrap lphw"><div class="lpt"><p class="eyebrow lt">%s</p><h1 class="sw" id="lph1">%s</h1><p class="lead" id="lpsub">%s</p>%s'
+         '<ul class="ticks lt">%s</ul><a class="btn white lpgo" href="#lpf">%s %s</a></div><div class="lpfw" id="lpform">%s</div></div></section>') % (
+        pic(L['img'], '100vw', alt='', lazy=False), 'Lavora con noi' if job else 'Logi83 · logistica in outsourcing dal 2007', words(E(L['h1'])), E(L['sub']), kwjs,
+        ''.join('<li>%s</li>' % E(t) for t in L['ticks']), E(L['cta']), ARR, lp_form(k, L))
+    m += '<section class="lpproof"><div class="wrap"><ul class="lpn">%s</ul>%s</div></section>' % (proof, logostrip(('bv', 'accredia', 'confindustria')))
+    m += '<section class="sec"><div class="wrap">%s<ul class="feats c3">%s</ul></div></section>' % (
+        sh('Perché lavorare con noi' if job else 'Perché Logi83', 'Perché lavorare con noi' if job else 'Perché sceglierci'),
+        ''.join('<li class="rv" style="--d:%d"><span class="fi">%s</span><h3>%s</h3><p>%s</p></li>' % (i, ico(['check', 'target', 'shield'][i]), E(a), E(b)) for i, (a, b) in enumerate(L['why'])))
+    m += '<section class="sec pan"><div class="wrap">%s%s<div class="lpnext rv"><h3>Cosa succede dopo la richiesta</h3><ol>%s</ol></div></div></section>' % (
+        sh('Come funziona', 'Tre passi per partire'), steps(L['steps']), ''.join('<li>%s</li>' % E(s) for s in side))
+    m += faq(L['faq'])
+    m += ('<section class="ctaf lpcta"><div class="ctai">%s</div><div class="wrap ctaw"><h2 class="sw">%s</h2><div class="ctas rv"><a class="btn white" href="#lpf">%s %s</a>'
+          '<a class="btn line lt" href="%s">%s %s</a></div></div></section>') % (pic(L['img'], '100vw', alt=''), words('Iniziamo da <em>qui</em>' if not job else 'Candidatevi <em>ora</em>'),
+                                                                         E(L['cta']), ARR, TELH, ico('phone'), TEL)
+    hd = ('<header class="hd lphd"><div class="wrap hdw"><a class="logo" href="/" aria-label="Logi83, home">%s<b>LOGI83</b></a>'
+          '<a class="btn sm line lptel" href="%s" aria-label="Chiama il %s">%s<span>%s</span></a></div></header>') % (MARK, TELH, TEL, ico('phone'), TEL)
+    ft = ('<footer class="lpft"><div class="wrap"><p>LOGI 83 – Servizi Outsourcing S.r.l. · P.IVA 05800990482 · %s</p>'
+          '<p><a href="%s" target="_blank" rel="noopener">Privacy Policy</a> · <button type="button" class="ckl" data-cookie-prefs>Preferenze cookie</button> · <a href="/">Il sito Logi83</a></p></div></footer>') % (ADDR, PRIV)
+    bar = ('<div class="lpbar" id="lpbar"><a class="btn line" href="%s">%s Chiama</a><a class="btn" href="#lpf">%s</a></div>') % (TELH, ico('phone'), E(L['cta']))
+    url = '/campagne/' + k
+    html = (head(url, L['h1'], L['sub'], L['img']) + '<body class="lp">\n<a class="skip" href="#lpf">Vai al modulo</a>\n' + hd + '\n<main id="main">\n' + m + '\n</main>\n' + bar + '\n' + ft + '\n' +
+            '<script src="/assets/consent.js?v=%s" defer></script>\n<script src="/assets/site.js?v=%s" defer></script>\n</body>\n</html>\n' % (VER['consent'], VER['js']))
+    os.makedirs(ROOT + 'campagne', exist_ok=True)
+    open(ROOT + 'campagne/%s.html' % k, 'w', encoding='utf-8').write(html)
+    PAGES.append((url, 'campagne/%s.html' % k))
+
+def kit():
+    """Kit annunci del top, con il dominio di questo sito e i file di questo repository."""
+    src = os.path.join(os.path.dirname(__file__), 'campagne-google-ads.top.md')
+    if not os.path.exists(src):
+        return
+    s = open(src, encoding='utf-8').read().replace('https://logi83-prototipo.vercel.app', BASE)
+    for a, b in KIT_FIX:
+        s = s.replace(a, b)
+    open(ROOT + 'campagne-google-ads.md', 'w', encoding='utf-8').write(s)
+KIT_FIX = [
+    ('Generato da `mk_site.py`.', 'Ripreso dal kit del prototipo top (logi83_1) e rigenerato da `sorgenti/build.py`: campagne, gruppi, varianti `?kw=` e parole chiave sono gli stessi, cambia solo il dominio.'),
+    ('Oggi i moduli mostrano tutto il percorso ma non inviano nulla: destinatari e CRM sono in `RES` dentro `assets/forms.js`.',
+     'Oggi i moduli delle landing convalidano i dati e mostrano la conferma, ma non inviano nulla: l\'invio al destinatario (email o CRM) va collegato nella parte «moduli» di `assets/site.js`.'),
+    ('Creare in Google Ads due azioni di conversione', 'Creare in Google Ads le azioni di conversione'),
+]
+
 def main():
     avg_colors()
     for k, p in (('css', 'assets/style.css'), ('js', 'assets/site.js'), ('consent', 'assets/consent.js'), ('motion', 'assets/motion.js')):
         VER[k] = ver(p)
     for f in (p_home, p_azienda, p_servizi, p_deposito, p_consulenza, p_outsourcing, p_software, p_ecommerce, p_lab, p_contatti, p_lavora, p_404):
         f()
+    for k in LP:
+        p_landing(k)
+    kit()
     for u, p in PAGES:
         print(u, '->', p)
 

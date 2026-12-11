@@ -287,6 +287,7 @@ a:hover .arr,button:hover .arr{transform:translateX(3px)}
 .fld select{appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5' fill='none' stroke='%230f1c27' stroke-width='1.6'/%3E%3C/svg%3E") right 14px center/14px no-repeat;padding-right:40px}
 .fld input:focus,.fld select:focus,.fld textarea:focus{outline:none;border-color:var(--btn);box-shadow:0 0 0 3px rgba(242,183,5,.75)}
 .fld [aria-invalid=true]{border-color:var(--err);background-color:#fff8f7}
+[hidden]{display:none!important}
 .err{display:flex;gap:6px;align-items:flex-start;color:var(--err);font-size:14px;font-weight:500}
 .err::before{content:"!";display:grid;place-items:center;width:18px;height:18px;flex:none;border-radius:50%;background:var(--err);color:#fff;font-size:12px;font-weight:700;margin-top:1px}
 .chk{flex-direction:row;flex-wrap:wrap;align-items:flex-start;gap:12px}
@@ -735,3 +736,80 @@ html.ckmo{overflow:hidden}
 .ckf svg{width:30px;height:30px}
 html.lock .ckf{opacity:0;visibility:hidden}
 @media(prefers-reduced-motion:reduce){.ckf{transition:none}}
+
+/* ================= landing per le campagne ================= */
+body.lp{background:#fff}
+.lphd{position:sticky}
+.lphd .hdw{justify-content:space-between}
+.lptel{gap:8px}
+.lptel .ico{width:18px;height:18px}
+.lph{position:relative;isolation:isolate;color:#fff;background:var(--navy2);overflow:hidden}
+.lphi{position:absolute;inset:0;z-index:-2}
+.lphi img{width:100%;height:100%;object-fit:cover;animation:kb 20s var(--ease) both}
+.lph::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(6,26,42,.94) 0%,rgba(6,26,42,.78) 50%,rgba(6,26,42,.55)),linear-gradient(0deg,rgba(6,26,42,.6),rgba(6,26,42,0) 50%)}
+.lphw{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(28px,4vw,64px);align-items:start;padding-block:clamp(40px,6vw,80px)}
+.lpt{padding-top:clamp(0px,2vw,24px)}
+.lph h1{font-size:clamp(34px,4.4vw,62px);line-height:1.02;letter-spacing:-.03em;max-width:17ch}
+.lph .sw .w>span{--sd:.1s}
+.lph .lead{font-size:clamp(17px,1.4vw,19px);color:#e3edf4;max-width:52ch;margin-top:20px;animation:up .9s var(--ease) .45s both}
+.ticks.lt li{color:#fff;font-size:16.5px}
+.ticks.lt li::before{background-color:var(--yel);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m7 12.5 3.2 3.2L17 9' fill='none' stroke='%230a3a5c' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.lph .ticks{animation:up .9s var(--ease) .6s both}
+.lpgo{margin-top:28px;display:none}
+.lpfw{position:relative}
+.lpform{color:var(--ink);box-shadow:0 40px 80px -40px rgba(0,0,0,.6)}
+.lpform h2{font-size:clamp(22px,2vw,26px)}
+.lpform .fgr{gap:14px 16px;margin-bottom:20px}
+.lpform .btn{width:100%}
+.fnote{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:14px;font-size:14px;color:var(--mut)}
+.fnote .ico{width:16px;height:16px}
+.fnote a{font-weight:600}
+fieldset.grp{border:0;margin:0;padding:0;min-width:0}
+.grp legend{font-weight:600;font-size:15px;padding:0;margin-bottom:8px}
+.chs{display:flex;flex-wrap:wrap;gap:8px}
+.chs label{position:relative;cursor:pointer}
+.chs input{position:absolute;opacity:0;width:1px;height:1px}
+.chs span{display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border:1.5px solid #8c9eab;border-radius:999px;font-size:14.5px;transition:background .2s,border-color .2s,color .2s}
+.chs input:checked+span{background:var(--btn);border-color:var(--btn);color:#fff}
+.chs input:focus-visible+span{outline:3px solid var(--yel);outline-offset:2px}
+.grp[data-invalid] .chs span{border-color:var(--err)}
+.grp .err{margin-top:6px}
+.lpproof{padding-block:28px;border-bottom:1px solid var(--line)}
+.lpproof .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px 40px}
+.lpn{display:flex;flex-wrap:wrap;gap:16px 36px}
+.lpn li{display:flex;align-items:baseline;gap:8px}
+.lpn b{font:600 30px/1 Outfit,Inter,sans-serif;color:var(--navy);letter-spacing:-.02em}
+.lpn span{color:var(--mut);font-size:14.5px}
+.lpproof .logos{margin:0;display:flex;gap:10px}
+.lpproof .logos li{width:110px;height:64px}
+.lpproof .logos img{max-height:40px}
+.lpnext{margin-top:48px;padding:28px;border-radius:16px;background:#fff;border:1px solid var(--line)}
+.lpnext h3{font-size:20px;margin-bottom:14px}
+.lpnext ol{counter-reset:o;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.lpnext li{counter-increment:o;display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;align-items:start;font-size:15.5px}
+.lpnext li::before{content:counter(o);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--navy);color:#fff;font-weight:600;font-size:14px}
+.lpcta .ctaw{padding-block:clamp(80px,10vw,130px)}
+.lpft{background:#07131d;color:#a9b8c4;font-size:14px;padding:24px 0 calc(24px + env(safe-area-inset-bottom))}
+.lpft .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 24px}
+.lpft a,.lpft .ckl{color:#c7d3dc}
+.lpft .ckl{text-decoration:underline;text-underline-offset:.18em}
+.lpbar{position:fixed;left:0;right:0;bottom:0;z-index:80;display:none;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid var(--line);transform:translateY(110%);transition:transform .35s var(--ease)}
+.lpbar .btn{min-height:48px;padding:0 16px;font-size:15px}
+.lpbar .ico{width:18px;height:18px}
+.lpbar.on{transform:none}
+@media(max-width:960px){
+ .lphw{grid-template-columns:1fr}
+ .lpgo{display:inline-flex}
+ .lpbar{display:grid}
+ body.lp .ckf{bottom:calc(84px + env(safe-area-inset-bottom))}
+ .lpnext ol{grid-template-columns:1fr}
+ .lpft{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+}
+@media(max-width:600px){
+ .lptel span{display:none}
+ .lptel{width:48px;padding:0}
+ .lpgo{width:100%}
+ .lpproof .logos{display:none}
+ .lpn{gap:14px 24px}
+}
+@media(prefers-reduced-motion:reduce){.lphi img{animation:none}.lpbar{transition:none}}
