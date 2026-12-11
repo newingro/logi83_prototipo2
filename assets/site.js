@@ -5,9 +5,10 @@ const $=(s,c=document)=>c.querySelector(s),$$=(s,c=document)=>[...c.querySelecto
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const html=document.documentElement;
 
-/* testata: ombra quando la pagina scorre */
-const hd=$('.hd');
-const onScroll=()=>{if(hd)hd.classList.toggle('scrolled',scrollY>8)};
+/* testata: stato «scorsa» e barra di avanzamento della lettura */
+const hd=$('.hd'),ovh=document.body.classList.contains('ovh');
+const onScroll=()=>{if(!hd)return;const y=scrollY,max=document.documentElement.scrollHeight-innerHeight;
+ hd.classList.toggle('scrolled',ovh?y>innerHeight*.12:y>8);hd.style.setProperty('--sp',max>0?(y/max).toFixed(4):0)};
 addEventListener('scroll',onScroll,{passive:true});onScroll();
 
 /* tendine del menu */
@@ -30,17 +31,16 @@ dds.forEach(d=>{
 document.addEventListener('click',e=>{dds.forEach(d=>{if(!d.contains(e.target))closeDD(d)})});
 
 /* menu a cassetto (telefono e tablet) */
-const burg=$('.burg'),drw=$('#drw'),scrim=$('.scrim');
+const burg=$('.burg'),drw=$('#drw');
 let lastF=null;
 const focusables=()=>$$('a[href],button:not([disabled])',drw).filter(el=>el.offsetParent!==null);
-function openDrw(){lastF=document.activeElement;drw.hidden=false;scrim.hidden=false;html.classList.add('lock');burg.setAttribute('aria-expanded','true');
- requestAnimationFrame(()=>{drw.classList.add('on');scrim.classList.add('on');$('.drx',drw).focus()})}
-function closeDrw(refocus=true){if(!drw.classList.contains('on'))return;drw.classList.remove('on');scrim.classList.remove('on');html.classList.remove('lock');burg.setAttribute('aria-expanded','false');
- setTimeout(()=>{if(!drw.classList.contains('on')){drw.hidden=true;scrim.hidden=true}},RM?0:320);if(refocus&&lastF)lastF.focus()}
+function openDrw(){lastF=document.activeElement;drw.hidden=false;html.classList.add('lock');burg.setAttribute('aria-expanded','true');
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{drw.classList.add('on');$('.drx',drw).focus()}))}
+function closeDrw(refocus=true){if(!drw.classList.contains('on'))return;drw.classList.remove('on');html.classList.remove('lock');burg.setAttribute('aria-expanded','false');
+ setTimeout(()=>{if(!drw.classList.contains('on'))drw.hidden=true},RM?0:720);if(refocus&&lastF)lastF.focus()}
 if(burg&&drw){
  burg.addEventListener('click',openDrw);
  $('.drx',drw).addEventListener('click',()=>closeDrw());
- scrim.addEventListener('click',()=>closeDrw());
  drw.addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.preventDefault();closeDrw()}
   if(e.key==='Tab'){const f=focusables(),a=f[0],z=f[f.length-1];
@@ -50,7 +50,7 @@ if(burg&&drw){
 }
 
 /* comparse allo scorrimento */
-const rv=$$('.rv');
+const rv=$$('.rv,.sw:not(h1)');
 if(RM||!('IntersectionObserver' in window)){rv.forEach(el=>el.classList.add('in'))}
 else{const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -8% 0px',threshold:.12});
  rv.forEach(el=>io.observe(el))}
@@ -64,13 +64,21 @@ function count(el){const n=+el.dataset.n;if(RM||!n){el.textContent=n;return}
 if('IntersectionObserver' in window&&!RM){const co=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){count(e.target);co.unobserve(e.target)}}),{threshold:.6});
  nums.forEach(el=>{el.textContent='0';co.observe(el)})}
 
-/* linea del tempo delle quattro fasi: la barra si riempie con lo scorrimento */
-const tl=$('#tline');
-if(tl){const bar=$('.tlbar',tl),phs=$$('.ph',tl);let raf=0;
- const upd=()=>{raf=0;const r=tl.getBoundingClientRect(),vh=innerHeight,mark=vh*.6;
-  const p=RM?1:Math.min(1,Math.max(0,(mark-r.top)/r.height));bar.style.setProperty('--p',p.toFixed(4));
-  phs.forEach(ph=>{const m=$('.phm',ph).getBoundingClientRect();ph.classList.toggle('on',RM||m.top+m.height/2<mark)})};
- addEventListener('scroll',()=>{if(!raf)raf=requestAnimationFrame(upd)},{passive:true});addEventListener('resize',upd);upd()}
+/* racconto delle quattro fasi: la foto e il testo cambiano con lo scorrimento */
+const story=$('.story');
+const lit=$('[data-lit]'),litW=lit?$$('span',lit):[];
+const hs=$('.hs'),hsp=$('.hsp');
+let raf=0;
+function frame(){raf=0;const vh=innerHeight;
+ if(story){const r=story.getBoundingClientRect(),tot=r.height-vh,p=Math.min(1,Math.max(0,-r.top/Math.max(1,tot))),n=+getComputedStyle(story).getPropertyValue('--n')||4;
+  const i=Math.min(n-1,Math.floor(p*n*.999));
+  if(story.dataset.i!==String(i)){story.dataset.i=i;$$('[data-i]',story).forEach(el=>el.classList.toggle('on',+el.dataset.i===i))}
+  $('.stbar',story).style.setProperty('--sp',p.toFixed(4))}
+ if(lit){const r=lit.getBoundingClientRect(),p=RM?1:Math.min(1,Math.max(0,(vh*.85-r.top)/(r.height+vh*.35)));const k=Math.round(p*litW.length);
+  litW.forEach((w,j)=>w.classList.toggle('on',j<k))}}
+const req=()=>{if(!raf)raf=requestAnimationFrame(frame)};
+addEventListener('scroll',req,{passive:true});addEventListener('resize',req);frame();
+if(hs&&hsp)hs.addEventListener('scroll',()=>{const m=hs.scrollWidth-hs.clientWidth;hsp.style.setProperty('--hp',m>0?(hs.scrollLeft/m).toFixed(4):0)},{passive:true});
 
 /* mappa: la città sotto il mouse si illumina anche nell'elenco, e viceversa */
 $$('.mapw').forEach(w=>{const map=$('.map',w);if(!map)return;

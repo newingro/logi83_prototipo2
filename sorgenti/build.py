@@ -1,7 +1,7 @@
 """Logi83, prototipo di fascia intermedia: genera tutte le pagine HTML statiche del sito.
 Testi, numeri, foto e loghi vengono da logi83_1 (sorgenti/sito/mk_site.py).
 Uso: python3 sorgenti/build.py  (scrive le pagine nella radice del repository)"""
-import os, json, hashlib
+import os, re, json, hashlib
 from html import escape as E
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..')) + '/'
@@ -164,14 +164,35 @@ def head(url, title, desc, ogimg, preload=''):
             '<meta name="theme-color" content="#0a3a5c">\n<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">\n%s\n'
             '<link rel="preconnect" href="https://fonts.googleapis.com">\n<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
             '<link rel="stylesheet" href="%s" media="print" onload="this.media=\'all\'">\n<noscript><link rel="stylesheet" href="%s"></noscript>\n%s'
-            '<link rel="stylesheet" href="/assets/style.css?v=%s">\n<script>document.documentElement.classList.add(\'js\')</script>\n</head>\n') % (
+            '<link rel="stylesheet" href="/assets/style.css?v=%s">\n<script>(function(d){d.classList.add(\'js\');try{if(sessionStorage.getItem(\'l83pre\'))d.classList.add(\'nopre\');sessionStorage.setItem(\'l83pre\',\'1\')}catch(e){d.classList.add(\'nopre\')}})(document.documentElement)</script>\n</head>\n') % (
         E(full), E(desc), BASE + url, E(full), E(desc), BASE + url, BASE, ogimg, CONSENT_HEAD, FONTS, FONTS, preload, VER['css'])
+
+import re
+def words(t, cls='w'):
+    """Divide un titolo in parole mascherate (salgono una alla volta). Lascia intatti i tag <em>...</em>."""
+    out, i = [], 0
+    toks = re.findall(r'<em>.*?</em>|[^\s<]+', t)
+    for tok in toks:
+        if tok.startswith('<em>'):
+            for w in tok[4:-5].split():
+                out.append('<span class="%s"><span style="--i:%d"><em>%s</em></span></span>' % (cls, i, w)); i += 1
+        else:
+            out.append('<span class="%s"><span style="--i:%d">%s</span></span>' % (cls, i, tok)); i += 1
+    return ' '.join(out)
 
 def header(cur, sec):
     nv = ''
     for k, name, url, kids in NAV:
         on = ' aria-current="true"' if k == sec else ''
-        if kids:
+        if k == 'servizi':
+            li = ''.join('<li><a href="%s"%s><span class="mi">%s</span><span><b>%s</b><small>%s</small></span></a></li>' % (
+                u, ' aria-current="page"' if u == cur else '', ico(ic), E(t), E(SVC_SHORT[kk])) for kk, t, u, im, d, ic in SVCS)
+            nv += ('<li class="dd mega"><button type="button" class="ddb" aria-expanded="false" aria-controls="dd-%s"%s>%s%s</button>'
+                   '<div class="ddp" id="dd-%s"><div class="mgi"><p class="eyebrow">Servizi</p><p class="mgt">Dal deposito al software: potete affidarci tutto il magazzino o una parte del lavoro.</p>'
+                   '<a class="lnk" href="%s"%s>Panoramica dei servizi %s</a></div><ul class="mgl">%s</ul>'
+                   '<a class="mgp" href="%s"><span class="mgpi">%s</span><span class="mgpt"><b>Analisi di fattibilità</b><small>Volumi, spazi, costi e tempi del vostro magazzino</small><em>Richiedila %s</em></span></a></div></li>') % (
+                k, on, E(name), CHEV, k, url, ' aria-current="page"' if url == cur else '', ARR, li, ANALISI, pic('riunione', '260px', alt=''), ARR)
+        elif kids:
             li = ''.join('<li><a href="%s"%s>%s</a></li>' % (u, ' aria-current="page"' if u == cur else '', E(t)) for t, u in kids)
             nv += ('<li class="dd"><button type="button" class="ddb" aria-expanded="false" aria-controls="dd-%s"%s>%s%s</button>'
                    '<div class="ddp" id="dd-%s"><a class="ddo" href="%s"%s>Panoramica %s %s</a><ul>%s</ul></div></li>') % (
@@ -179,39 +200,51 @@ def header(cur, sec):
         else:
             nv += '<li><a class="ddb" href="%s"%s>%s</a></li>' % (url, ' aria-current="page"' if url == cur else on, E(name))
     dr = ''
-    for k, name, url, kids in NAV:
-        dr += '<li><a class="dl1" href="%s"%s>%s</a>' % (url, ' aria-current="page"' if url == cur else '', E(name))
+    for i, (k, name, url, kids) in enumerate(NAV):
+        dr += '<li style="--i:%d"><a class="dl1" href="%s"%s><small>0%d</small>%s</a>' % (i, url, ' aria-current="page"' if url == cur else '', i + 1, E(name))
         if kids:
             dr += '<ul>%s</ul>' % ''.join('<li><a href="%s"%s>%s</a></li>' % (u, ' aria-current="page"' if u == cur else '', E(t)) for t, u in kids if u != url)
         dr += '</li>'
     return ('<header class="hd"><div class="wrap hdw"><a class="logo" href="/" aria-label="Logi83, home">%s<b>LOGI83</b></a>'
             '<nav class="nv" aria-label="Menu principale"><ul>%s</ul></nav>'
+            '<a class="htel" href="%s">%s<span>%s</span></a>'
             '<a class="btn sm hcta" href="%s">Richiedi un\'analisi</a>'
-            '<button type="button" class="burg" aria-expanded="false" aria-controls="drw"><span class="sr">Apri il menu</span><i aria-hidden="true"></i></button></div></header>'
-            '<div class="drw" id="drw" role="dialog" aria-modal="true" aria-label="Menu" hidden><div class="drh"><a class="logo" href="/" aria-label="Logi83, home">%s<b>LOGI83</b></a>'
+            '<button type="button" class="burg" aria-expanded="false" aria-controls="drw"><span class="sr">Apri il menu</span><i aria-hidden="true"></i></button></div>'
+            '<div class="hprog" aria-hidden="true"><i></i></div></header>'
+            '<div class="drw" id="drw" role="dialog" aria-modal="true" aria-label="Menu" hidden><div class="drh wrap"><a class="logo light" href="/" aria-label="Logi83, home">%s<b>LOGI83</b></a>'
             '<button type="button" class="drx"><span class="sr">Chiudi il menu</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
-            '<nav aria-label="Menu principale, versione mobile"><ul class="drl">%s</ul></nav>'
-            '<div class="drb"><a class="btn" href="%s">Richiedi un\'analisi</a><a class="btn line" href="%s">%s Chiama %s</a><p>%s<br>%s</p></div></div><div class="scrim" hidden></div>') % (
-        MARK, nv, ANALISI, MARK, dr, ANALISI, TELH, ico('phone'), TEL, MAIL, ADDR)
+            '<nav class="wrap" aria-label="Menu principale, versione mobile"><ul class="drl">%s</ul></nav>'
+            '<div class="drb wrap"><a class="btn white" href="%s">Richiedi un\'analisi %s</a><a class="btn line lt" href="%s">%s Chiama %s</a><p>%s · %s</p></div></div>') % (
+        MARK, nv, TELH, ico('phone'), TEL, ANALISI, MARK, dr, ANALISI, ARR, TELH, ico('phone'), TEL, MAIL, ADDR)
 
 def footer():
     cols = ''
     for k, name, url, kids in NAV:
         links = [('Panoramica', url)] + [(t, u) for t, u in (kids or []) if u != url] + ([('I corsi', '/logistic-lab#corsi')] if k == 'lab' else [])
         cols += '<div><h2>%s</h2><ul>%s</ul></div>' % (E(name), ''.join('<li><a href="%s">%s</a></li>' % (u, E(t)) for t, u in links))
-    return ('<footer class="ft"><div class="wrap"><div class="ftt"><div class="ftb1"><a class="logo light" href="/" aria-label="Logi83, home">%s<b>LOGI83</b></a>'
-            '<p>Progettiamo efficienza, insieme.</p><ul class="ftc"><li><a href="%s">%s%s</a></li><li><a href="mailto:%s">%s%s</a></li><li><span>%s%s</span></li></ul></div>'
-            '<div class="ftcols">%s</div></div>'
-            '<div class="ftl"><p>LOGI 83 – Servizi Outsourcing S.r.l. · P.IVA 05800990482 · %s</p>'
+    big = ''.join('<span style="--i:%d">%s</span>' % (i, c) for i, c in enumerate('LOGI83'))
+    return ('<footer class="ft"><div class="wrap"><div class="ftcta"><p class="eyebrow lt">Iniziamo</p><p class="ftq">Progettiamo efficienza, <em>insieme.</em></p>'
+            '<div class="ctas"><a class="btn white" href="%s">Richiedi un\'analisi %s</a><a class="btn line lt" href="%s">%s %s</a></div></div>'
+            '<div class="ftt"><div class="ftb1"><a class="logo light" href="/" aria-label="Logi83, home">%s<b>LOGI83</b></a>'
+            '<ul class="ftc"><li><a href="%s">%s%s</a></li><li><a href="mailto:%s">%s%s</a></li><li><span>%s%s</span></li></ul></div>'
+            '<div class="ftcols">%s</div></div></div>'
+            '<p class="ftbig rv" aria-hidden="true">%s</p>'
+            '<div class="wrap"><div class="ftl"><p>LOGI 83 – Servizi Outsourcing S.r.l. · P.IVA 05800990482 · %s</p>'
             '<p><a href="%s" target="_blank" rel="noopener">Privacy Policy</a> · <button type="button" class="ckl" data-cookie-prefs>Preferenze cookie</button></p></div></div></footer>') % (
-        MARK, TELH, ico('phone'), TEL, MAIL, ico('mail'), MAIL, ico('pin'), ADDR, cols, ADDR, PRIV)
+        ANALISI, ARR, TELH, ico('phone'), TEL, MARK, TELH, ico('phone'), TEL, MAIL, ico('mail'), MAIL, ico('pin'), ADDR, cols, big, ADDR, PRIV)
 
 def scripts():
-    return '<script src="/assets/consent.js?v=%s" defer></script>\n<script src="/assets/site.js?v=%s" defer></script>' % (VER['consent'], VER['js'])
+    return ('<script src="/assets/consent.js?v=%s" defer></script>\n<script src="/assets/site.js?v=%s" defer></script>\n'
+            '<script src="/assets/motion.js?v=%s" defer></script>') % (VER['consent'], VER['js'], VER['motion'])
 
 PAGES = []
-def page(url, title, desc, sec, main, ogimg='polo', preload=''):
-    html = (head(url, title, desc, ogimg, preload) + '<body>\n<a class="skip" href="#main">Vai al contenuto</a>\n' + header(url, sec) +
+def page(url, title, desc, sec, main, ogimg='polo', preload='', pre=False):
+    body_cls = ' class="ovh"' if 'class="pb"' in main or 'class="hero"' in main else ''
+    curtain = ''
+    if pre:
+        curtain = ('<div class="ov" aria-hidden="true"><svg viewBox="100 153 386 380">%s</svg><b>%s</b></div>' % (
+            MARKP.replace('fill="currentColor"', 'pathLength="1"'), ''.join('<span style="--i:%d">%s</span>' % (i, c) for i, c in enumerate('LOGI83'))))
+    html = (head(url, title, desc, ogimg, preload) + '<body%s>\n%s<a class="skip" href="#main">Vai al contenuto</a>\n' % (body_cls, curtain) + header(url, sec) +
             '\n<main id="main">\n' + main + '\n</main>\n' + footer() + '\n' + scripts() + '\n</body>\n</html>\n')
     p = 'index.html' if url == '/' else url.strip('/') + '.html'
     if url == '/404': p = '404.html'
@@ -226,14 +259,76 @@ def crumbs(items):
     return '<nav class="bc" aria-label="Percorso"><ol>%s</ol></nav>' % li
 
 def banner(cr, eyebrow, h1, lead, photo, ctas=''):
-    """Testata delle pagine interne: foto a tutta larghezza con velatura, testo in basso a sinistra."""
-    return ('<section class="pb"><div class="pbi">%s</div><div class="wrap pbw">%s<p class="eyebrow lt">%s</p><h1>%s</h1><p class="lead">%s</p>%s</div></section>') % (
-        pic(photo, '100vw', alt='', lazy=False), crumbs(cr), E(eyebrow), h1, lead, ('<div class="ctas">%s</div>' % ctas) if ctas else '')
+    """Testata delle pagine interne: foto a tutta altezza, titolo che sale parola per parola."""
+    return ('<section class="pb"><div class="pbi" data-par>%s</div><div class="wrap pbw">%s<p class="eyebrow lt">%s</p><h1 class="sw">%s</h1><p class="lead">%s</p>%s</div>'
+            '<span class="pbn" aria-hidden="true">%s</span></section>') % (
+        pic(photo, '100vw', alt='', lazy=False), crumbs(cr), E(eyebrow), words(h1), lead, ('<div class="ctas">%s</div>' % ctas) if ctas else '', E(eyebrow))
 
 def sh(eyebrow, h2, intro='', hid='', center=False):
-    return '<div class="sh rv%s">%s<h2%s>%s</h2>%s</div>' % (
-        ' c' if center else '', ('<p class="eyebrow">%s</p>' % E(eyebrow)) if eyebrow else '', (' id="%s"' % hid) if hid else '', h2,
-        ('<p class="intro">%s</p>' % intro) if intro else '')
+    return '<div class="sh%s">%s<h2 class="sw"%s>%s</h2>%s</div>' % (
+        ' c' if center else '', ('<p class="eyebrow rv">%s</p>' % E(eyebrow)) if eyebrow else '', (' id="%s"' % hid) if hid else '', words(h2),
+        ('<p class="intro rv" style="--d:2">%s</p>' % intro) if intro else '')
+
+def cta(h2, p, primary, secondary=None, photo='riunione'):
+    b = '<a class="btn white" href="%s">%s %s</a>' % (primary[0], primary[1], ARR)
+    if secondary: b += '<a class="btn line lt" href="%s">%s</a>' % secondary
+    return ('<section class="ctaf"><div class="ctai" data-par>%s</div><div class="wrap ctaw"><h2 class="sw">%s</h2><p class="rv">%s</p><div class="ctas rv" style="--d:1">%s</div></div></section>') % (
+        pic(photo, '100vw', alt=''), words(h2), p, b)
+
+SVC_SHORT = {'deposito': 'Spazi, stoccaggio e gestione delle scorte', 'consulenza': 'Flussi, layout e KPI del magazzino', 'outsourcing': 'Il vostro magazzino gestito da noi',
+             'software': 'Pianificazione di persone e attività', 'ecommerce': 'Ordini preparati, personalizzati, spediti'}
+MARQ = ['Ricevimento', 'Stoccaggio', 'Picking', 'Spedizione', 'Facchinaggio', 'Trasporti', 'Consulenza logistica', 'E-commerce', 'KPI di magazzino']
+
+def p_home():
+    hero = ('<section class="hero"><div class="hbg" data-par><picture>'
+            '<source media="(max-width: 700px)" srcset="/img/foto/polo-v-480.webp 480w, /img/foto/polo-v-720.webp 720w" sizes="100vw">'
+            '<img src="/img/foto/polo-1536.webp" srcset="%s" sizes="100vw" width="1536" height="1024" alt="%s" fetchpriority="high" decoding="async" style="background-color:%s"></picture></div>'
+            '<div class="wrap hw"><p class="eyebrow lt hfade">Logistica in outsourcing dal 2007</p>'
+            '<h1 class="sw">%s</h1>'
+            '<div class="hbot hfade"><p class="lead">Logistica in outsourcing, facchinaggio e trasporti. Un servizio misurato su oltre 30 KPI e certificato ISO 9001.</p>'
+            '<div class="ctas"><a class="btn" href="%s">Richiedi un\'analisi di fattibilità %s</a><a class="btn line lt" href="/servizi">Scopri i servizi</a></div></div></div>'
+            '<div class="hmeta hfade" aria-hidden="true"><span>Prato · 15 sedi</span><span class="hline"><i></i></span><span>Scorrete</span></div></section>') % (
+        ', '.join('/img/foto/polo-%d.webp %dw' % (w, w) for w in FW), E(FOTO['polo'][0]), FCOL['polo'],
+        words('Esternalizzate il magazzino a chi ne gestisce <em>più di 50</em> in Italia'), ANALISI, ARR)
+    kpi = ('<div class="wrap kpiw"><dl class="kpi">%s</dl></div>') % ''.join(
+        '<div class="rv" style="--d:%d"><dt>%s</dt><dd><b data-n="%s">%s</b>%s</dd></div>' % (i, E(l), n, n, ('<span>%s</span>' % u) if u else '') for i, (n, u, l) in enumerate(NUM4))
+    m = hero + kpi
+    lit = 'Gestiamo magazzini per conto dei nostri clienti, oggi più di 50: nei vostri spazi o nei nostri depositi, con persone formate, processi condivisi e indicatori concordati commessa per commessa.'
+    m += ('<section class="sec stmt"><div class="wrap"><p class="eyebrow rv">Logi83, dal 2007</p><p class="lit" data-lit>%s</p>'
+          '<a class="lnk rv" href="/azienda">Chi siamo e come lavoriamo %s</a></div></section>') % (
+        ' '.join('<span>%s</span>' % w for w in lit.split()), ARR)
+    imgs = ''.join('<div class="sti%s" data-i="%d">%s</div>' % (' on' if i == 0 else '', i, pic(im, '100vw', alt='')) for i, (k, t, d, im, ic) in enumerate(FASI))
+    cards = ''.join(('<article class="stc%s" data-i="%d"><p class="stk"><span>%02d / 04</span>%s %s</p><h3>%s</h3><p>%s</p></article>') % (
+        ' on' if i == 0 else '', i, i + 1, ico(ic), E(k), E(t), E(d)) for i, (k, t, d, im, ic) in enumerate(FASI))
+    rail = ''.join('<li%s data-i="%d"><span>%s</span></li>' % (' class="on"' if i == 0 else '', i, E(k)) for i, (k, t, d, im, ic) in enumerate(FASI))
+    m += ('<section class="story" id="fasi" style="--n:4" aria-labelledby="fasi-t"><div class="stage"><div class="stimgs">%s</div>'
+          '<div class="stw wrap"><div class="sthd"><p class="eyebrow lt">Come lavoriamo</p><h2 id="fasi-t">Il viaggio del vostro pallet, in quattro fasi</h2></div>'
+          '<div class="stcards">%s</div></div><ol class="rail" aria-hidden="true">%s</ol><div class="stbar" aria-hidden="true"><i></i></div></div></section>') % (imgs, cards, rail)
+    mq = ''.join('<span>%s</span><i aria-hidden="true">✦</i>' % E(w) for w in MARQ)
+    m += '<div class="mq" aria-hidden="true"><div class="mqt"><div>%s</div><div>%s</div></div></div>' % (mq, mq)
+    hc = ''.join(('<li class="hc"><a href="%s"><figure>%s</figure><div class="hcx"><span class="hcn">%02d</span><h3>%s</h3><p>%s</p><span class="go">Scopri il servizio %s</span></div></a></li>') % (
+        u, pic(im, '(max-width: 900px) 84vw, 440px', alt=''), i + 1, E(t), E(d), ARR) for i, (k, t, u, im, d, ic) in enumerate(SVCS))
+    hc += '<li class="hc end"><a href="/servizi"><div class="hcx"><span class="hcn">→</span><h3>Non sapete da dove partire?</h3><p>Con l\'analisi di fattibilità guardiamo volumi, spazi e processi e vi diciamo quale servizio conviene.</p><span class="go">Tutti i servizi %s</span></div></a></li>' % ARR
+    m += ('<section class="hsec" id="servizi"><div class="hpin"><div class="wrap hsh">%s<div class="hsp" aria-hidden="true"><i></i></div></div>'
+          '<div class="hs" tabindex="0" aria-label="Servizi, scorrete in orizzontale"><ul class="hst">%s</ul></div></div></section>') % (
+        sh('Servizi', 'Un solo partner, dal ricevimento alla <em>consegna</em>', 'Potete affidarci tutto il magazzino o una parte del lavoro. In entrambi i casi misuriamo il servizio con gli stessi indicatori.'), hc)
+    rows = ''.join(('<li class="rv"><span class="srn">%02d</span><span class="sri">%s</span><h3>%s</h3><p>%s</p></li>') % (
+        i + 1, ico(ic), E(t), E(d)) for i, (ic, t, d) in enumerate(SETTORI))
+    m += '<section class="sec dk settw"><div class="wrap">%s<ol class="srows2">%s</ol></div></section>' % (
+        sh('Settori', 'Ogni filiera ha i suoi <em>ritmi</em>', 'Lotti e scadenze, collezioni stagionali, colli fuori misura, migliaia di referenze. Organizziamo il magazzino intorno a come lavora il vostro settore.'), rows)
+    m += ('<section class="sec"><div class="wrap mapw"><div>%s<div class="rv">%s<h3 class="h4">Superfici dedicate</h3>%s<a class="lnk" href="/contatti#sedi">Tutte le sedi e i contatti %s</a></div></div>'
+          '<figure class="mapf rv clip" style="--d:1">%s</figure></div></section>') % (
+        sh('Sedi', '15 sedi tra <em>Tirreno</em> e <em>Adriatico</em>', 'La sede è a Prato. Magazzini e commesse in Toscana, Liguria, Emilia-Romagna, Lombardia, Veneto e Marche.'),
+        regioni(), areas(), ARR, mapsvg('mh'))
+    m += ('<section class="sec pan"><div class="wrap">%s<div class="proof">%s<div class="cert rv" style="--d:1"><h3>UNI EN ISO 9001:2015</h3>'
+          '<p>Sistema di gestione per la qualità certificato da Bureau Veritas, con accreditamento Accredia. Siamo associati a Confindustria Firenze e lavoriamo con cooperative partner.</p>'
+          '<a class="lnk" href="/azienda#qualita">Qualità e partner %s</a></div></div></div>'
+          '<div class="lmq" aria-label="Certificazioni, associazioni e partner"><div class="lmqt">%s%s</div></div></section>') % (
+        sh('Risultati e garanzie', 'Misuriamo <em>quello che facciamo</em>', 'Ogni commessa ha i suoi indicatori e i suoi report. Il sistema di gestione per la qualità è certificato.'),
+        case33(), ARR, logostrip(), logostrip().replace('<ul class="logos">', '<ul class="logos" aria-hidden="true">'))
+    m += cta('Parliamo del vostro <em>magazzino</em>', 'Un\'analisi di fattibilità per capire se e quanto conviene esternalizzare: volumi, spazi, costi e tempi.', (ANALISI, 'Richiedi un\'analisi'), ('/contatti', 'Contattaci'))
+    pre = '<link rel="preload" as="image" href="/img/foto/polo-v-480.webp" imagesrcset="/img/foto/polo-v-480.webp 480w, /img/foto/polo-v-720.webp 720w" imagesizes="100vw" media="(max-width: 700px)" fetchpriority="high">\n'
+    page('/', 'Logi83 · Logistica in outsourcing dal 2007', 'Logi83 gestisce più di 50 magazzini in Italia: logistica in outsourcing, deposito merci, consulenza logistica, software AI e logistica per e-commerce.', None, m, preload=pre, pre=True)
 
 def feats(items, cols=3):
     return '<ul class="feats c%d">%s</ul>' % (cols, ''.join(
@@ -246,12 +341,6 @@ def steps(items):
 def faq(items):
     return '<section class="sec"><div class="wrap narrow">%s<div class="faq rv">%s</div></div></section>' % (
         sh('Domande frequenti', 'Le risposte alle domande più comuni'), ''.join('<details><summary>%s</summary><p>%s</p></details>' % (E(q), a) for q, a in items))
-
-def cta(h2, p, primary, secondary=None, photo='riunione'):
-    b = '<a class="btn white" href="%s">%s</a>' % primary
-    if secondary: b += '<a class="btn line lt" href="%s">%s</a>' % secondary
-    return ('<section class="ctaf"><div class="ctai">%s</div><div class="wrap ctaw rv"><h2>%s</h2><p>%s</p><div class="ctas">%s</div></div></section>') % (
-        pic(photo, '100vw', alt=''), h2, p, b)
 
 def scard(s, i=0):
     k, t, u, im, d, ic = s
@@ -350,44 +439,6 @@ FASI = [('Ricevimento', 'La merce arriva, noi la prendiamo in carico', 'Scarichi
         ('Picking', 'Ordini preparati e controllati', 'Preleviamo, controlliamo e imballiamo gli ordini. Per l\'e-commerce anche confezioni personalizzate con il vostro marchio.', 'imballo', 'box'),
         ('Spedizione', 'Caricato, spedito, misurato', 'Carichiamo e spediamo. Persone, mezzi e oltre 30 KPI della commessa restano sotto controllo ogni giorno.', 'soppalco', 'forklift')]
 
-def p_home():
-    hero = ('<section class="hero"><div class="hbg"><picture>'
-            '<source media="(max-width: 700px)" srcset="/img/foto/polo-v-480.webp 480w, /img/foto/polo-v-720.webp 720w" sizes="100vw">'
-            '<img src="/img/foto/polo-1536.webp" srcset="%s" sizes="100vw" width="1536" height="1024" alt="%s" fetchpriority="high" decoding="async" style="background-color:%s"></picture></div>'
-            '<div class="wrap hw"><p class="eyebrow lt">Logistica in outsourcing dal 2007</p>'
-            '<h1>Esternalizzate il magazzino a chi ne gestisce più di 50 in Italia</h1>'
-            '<p class="lead">Logistica in outsourcing, facchinaggio e trasporti. Un servizio misurato su oltre 30 KPI e certificato ISO 9001.</p>'
-            '<div class="ctas"><a class="btn" href="%s">Richiedi un\'analisi di fattibilità %s</a><a class="btn line lt" href="/servizi">Scopri i servizi</a></div></div>'
-            '<a class="hscroll" href="#numeri"><span class="sr">Vai ai numeri di Logi83</span><i aria-hidden="true"></i></a></section>') % (
-        ', '.join('/img/foto/polo-%d.webp %dw' % (w, w) for w in FW), E(FOTO['polo'][0]), FCOL['polo'], ANALISI, ARR)
-    m = hero
-    m += ('<section class="sec numsec" id="numeri"><div class="wrap"><div class="nlead rv"><p class="eyebrow">Logi83, dal 2007</p><h2>Gestiamo magazzini per conto dei nostri clienti. Oggi sono più di 50.</h2>'
-          '<p class="intro">Lavoriamo nei vostri spazi o nei nostri depositi, con persone formate, processi condivisi e indicatori concordati commessa per commessa.</p>'
-          '<a class="lnk" href="/azienda">Chi siamo e come lavoriamo %s</a></div>%s</div></section>') % (ARR, nums(NUM4))
-    tl = ''.join(('<li class="ph rv"><div class="phm"><span class="phn">%02d</span></div><figure>%s</figure>'
-                  '<div class="pht"><p class="phk">%s %s</p><h3>%s</h3><p>%s</p></div></li>') % (
-        i + 1, pic(im, SZ_HALF, alt=''), ico(ic), E(k), E(t), E(d)) for i, (k, t, d, im, ic) in enumerate(FASI))
-    m += ('<section class="sec pan"><div class="wrap">%s<ol class="tline" id="tline"><li class="tlbar" aria-hidden="true"><i></i></li>%s</ol></div></section>') % (
-        sh('Come lavoriamo', 'Il viaggio del vostro pallet, in quattro fasi', 'Dal camion in arrivo a quello in partenza: ogni passaggio è registrato, controllato e misurato.', center=True), tl)
-    m += ('<section class="sec"><div class="wrap">%s<ul class="sgrid">%s</ul></div></section>') % (
-        sh('Servizi', 'Un solo partner, dal ricevimento alla consegna', 'Potete affidarci tutto il magazzino o una parte del lavoro. In entrambi i casi misuriamo il servizio con gli stessi indicatori.'),
-        ''.join(scard(s, i) for i, s in enumerate(SVCS)) + '<li class="rv" style="--d:2"><a class="sc more" href="/servizi"><div><h3>Non sapete da dove partire?</h3><p>Con l\'analisi di fattibilità guardiamo volumi, spazi e processi e vi diciamo quale servizio conviene.</p><span class="go">Tutti i servizi %s</span></div></a></li>' % ARR)
-    m += ('<section class="sec dk"><div class="wrap">%s<ul class="sett">%s</ul></div></section>') % (
-        sh('Settori', 'Ogni filiera ha i suoi ritmi', 'Lotti e scadenze, collezioni stagionali, colli fuori misura, migliaia di referenze. Organizziamo il magazzino intorno a come lavora il vostro settore.'),
-        ''.join('<li class="rv" style="--d:%d">%s<h3>%s</h3><p>%s</p></li>' % (i % 3, ico(ic), E(t), E(d)) for i, (ic, t, d) in enumerate(SETTORI)))
-    m += ('<section class="sec"><div class="wrap mapw"><div class="rv">%s%s<h3 class="h4">Superfici dedicate</h3>%s<a class="lnk" href="/contatti#sedi">Tutte le sedi e i contatti %s</a></div>'
-          '<figure class="mapf rv" style="--d:1">%s</figure></div></section>') % (
-        sh('Sedi', '15 sedi tra Tirreno e Adriatico', 'La sede è a Prato. Magazzini e commesse in Toscana, Liguria, Emilia-Romagna, Lombardia, Veneto e Marche.'),
-        regioni(), areas(), ARR, mapsvg('mh'))
-    m += ('<section class="sec pan"><div class="wrap">%s<div class="proof">%s<div class="cert rv" style="--d:1"><h3>UNI EN ISO 9001:2015</h3>'
-          '<p>Sistema di gestione per la qualità certificato da Bureau Veritas, con accreditamento Accredia. Siamo associati a Confindustria Firenze e lavoriamo con cooperative partner.</p>%s'
-          '<a class="lnk" href="/azienda#qualita">Qualità e partner %s</a></div></div></div></section>') % (
-        sh('Risultati e garanzie', 'Misuriamo quello che facciamo', 'Ogni commessa ha i suoi indicatori e i suoi report. Il sistema di gestione per la qualità è certificato.'),
-        case33(), logostrip(), ARR)
-    m += cta('Parliamo del vostro magazzino', 'Un\'analisi di fattibilità per capire se e quanto conviene esternalizzare: volumi, spazi, costi e tempi.', (ANALISI, 'Richiedi un\'analisi'), ('/contatti', 'Contattaci'))
-    pre = '<link rel="preload" as="image" href="/img/foto/polo-v-480.webp" imagesrcset="/img/foto/polo-v-480.webp 480w, /img/foto/polo-v-720.webp 720w" imagesizes="100vw" media="(max-width: 700px)" fetchpriority="high">\n'
-    page('/', 'Logi83 · Logistica in outsourcing dal 2007', 'Logi83 gestisce più di 50 magazzini in Italia: logistica in outsourcing, deposito merci, consulenza logistica, software AI e logistica per e-commerce.', None, m, preload=pre)
-
 # ------------------------------------------------------------------ azienda
 def p_azienda():
     m = banner([('Azienda', None)], 'Azienda', 'Dal 2007 progettiamo efficienza, insieme ai nostri clienti',
@@ -436,7 +487,7 @@ def p_servizi():
                '<a class="btn" href="%s">Richiedi un\'analisi %s</a>' % (ANALISI, ARR))
     rows = ''
     for i, (k, t, u, im, d, ic) in enumerate(SVCS):
-        rows += ('<li class="srow%s"><figure class="rv">%s</figure><div class="rv" style="--d:1"><span class="sno">%02d</span><h3>%s</h3><p>%s</p>'
+        rows += ('<li class="srow%s"><figure class="rv clip">%s</figure><div class="rv" style="--d:1"><span class="sno">%02d</span><h3>%s</h3><p>%s</p>'
                  '<a class="btn line" href="%s">Scopri il servizio <span class="sr">%s</span> %s</a></div></li>') % (
             ' rev' if i % 2 else '', pic(im, SZ_HALF, alt=''), i + 1, E(t), E(d), u, E(t), ARR)
     m += '<section class="sec"><div class="wrap">%s<ol class="srows">%s</ol></div></section>' % (sh('Cinque servizi', 'Scegliete da dove partire'), rows)
@@ -508,7 +559,7 @@ def p_consulenza():
               ('Che cos\'è la segmentazione ABC-FMR?', 'È una classificazione degli articoli per valore (A, B, C) e per frequenza di movimentazione (fast, medium, rare). Serve a decidere ubicazioni e percorsi di prelievo.')])
 
 def p_outsourcing():
-    mid = ('<section class="sec"><div class="wrap split"><figure class="ph2 rv">%s</figure><div class="rv" style="--d:1"><p class="eyebrow">Il modello di commessa</p><h2>Pensato per i magazzini che vogliono crescere</h2>'
+    mid = ('<section class="sec"><div class="wrap split"><figure class="ph2 rv clip">%s</figure><div class="rv" style="--d:1"><p class="eyebrow">Il modello di commessa</p><h2>Pensato per i magazzini che vogliono crescere</h2>'
            '<p class="intro">Il nostro modello di commessa è costruito per progetti con un valore annuo di almeno 500.000 €, una durata di almeno 2 anni e un WMS attivo.</p>'
            '<ul class="reqs"><li><b>500.000 €</b><span>valore minimo annuo</span></li><li><b>2 anni</b><span>durata minima</span></li><li><b>WMS</b><span>attivo</span></li></ul>'
            '<p class="h4">Dove siamo più forti</p><ul class="chips"><li>%s Logistica di produzione</li><li>%s Logistica alimentare</li><li>%s Fashion supply chain</li></ul></div></div></section>') % (
@@ -548,7 +599,7 @@ def swdiagram():
     return s + '<text class="t2" x="20" y="404">Legge i dati dei vostri sistemi, senza sostituirli</text></svg>'
 
 def p_software():
-    mid = ('<section class="sec"><div class="wrap split"><figure class="swf rv">%s</figure><div class="rv" style="--d:1"><p class="eyebrow">Senza cambiare gestionale</p>'
+    mid = ('<section class="sec"><div class="wrap split"><figure class="swf rv clip">%s</figure><div class="rv" style="--d:1"><p class="eyebrow">Senza cambiare gestionale</p>'
            '<h2>Non sostituisce ERP, WMS e gestionale HR: acquisisce i dati che producono</h2>'
            '<ul class="ticks"><li>Si collega a ERP, WMS, gestionale HR ed e-commerce</li><li>Pianifica persone e attività con l\'intelligenza artificiale</li>'
            '<li>Un piano unico per chi organizza il magazzino</li><li>Nessuna migrazione: i vostri sistemi restano quelli di oggi</li></ul></div></div></section>') % swdiagram()
@@ -569,7 +620,7 @@ def p_software():
               ('Con quali sistemi funziona?', 'Con ERP, WMS, gestionale HR e piattaforme e-commerce. Indicateci i vostri nel <a href="/contatti#scrivi">modulo di contatto</a>: verifichiamo con voi il collegamento.')])
 
 def p_ecommerce():
-    mid = ('<section class="sec"><div class="wrap split rev"><figure class="ph2 rv">%s</figure><div class="rv" style="--d:1"><p class="eyebrow">Per i brand che vendono online</p><h2>Voi pensate a vendere, al resto pensiamo noi</h2>'
+    mid = ('<section class="sec"><div class="wrap split rev"><figure class="ph2 rv clip">%s</figure><div class="rv" style="--d:1"><p class="eyebrow">Per i brand che vendono online</p><h2>Voi pensate a vendere, al resto pensiamo noi</h2>'
            '<p class="intro">Dallo stoccaggio al pacco pronto per il corriere, collegati al vostro shop.</p><ul class="ticks"><li>Stoccaggio, picking e imballo</li><li>Confezioni personalizzate con il vostro marchio</li><li>Gestione dei resi, se vi serve</li></ul></div></div></section>') % pic('tablet', SZ_HALF)
     svc_page('ecommerce', 'Logistica per e-commerce: gestiamo, personalizziamo e spediamo i vostri ordini',
              'Dallo stoccaggio al pacco pronto per il corriere, collegati al vostro shop. Voi pensate a vendere.',
@@ -601,7 +652,7 @@ def p_lab():
          ('box', 'Addetti al picking', 'Picking e preparazione ordini', 'Prelevare, controllare e imballare in modo preciso e veloce.', ['Liste di prelievo e terminali', 'Prelievo e controllo degli ordini', 'Imballo e confezioni', 'Gli errori più comuni e come evitarli']),
          ('truck', 'Magazzinieri', 'Ricevimento e spedizione', 'Le operazioni alle baie di carico, in entrata e in uscita.', ['Controllo della merce in ingresso', 'Documenti di trasporto', 'Carico dei mezzi', 'Etichettatura e tracciabilità']),
          ('target', 'Capisquadra', 'Coordinamento e KPI', 'Organizzare il lavoro di una squadra e misurarlo.', ['Organizzazione dei turni', 'Indicatori di magazzino', 'Qualità e gestione delle non conformità', 'Comunicazione con il cliente'])]
-    m += '<section class="sec pan" id="corsi"><div class="wrap">%s<ul class="crs">%s<li class="rv crimg">%s</li></ul></div></section>' % (
+    m += '<section class="sec pan" id="corsi"><div class="wrap">%s<ul class="crs">%s<li class="rv clip crimg">%s</li></ul></div></section>' % (
         sh('I corsi', 'Corsi per magazzinieri e addetti alla logistica di magazzino', 'Cinque percorsi per ruolo. Ognuno unisce teoria in aula e pratica in magazzino, in piccoli gruppi.'),
         ''.join('<li class="cr rv" style="--d:%d"><div class="crt"><span class="fi">%s</span><div><p class="tg">%s</p><h3>%s</h3></div></div><p>%s</p><ul>%s</ul><p class="meta"><span>Aula + pratica</span><span>Piccoli gruppi</span></p></li>' % (
             i % 3, ico(ic), E(tg), E(t), E(d), ''.join('<li>%s</li>' % E(x) for x in L)) for i, (ic, tg, t, d, L) in enumerate(C)),
@@ -626,7 +677,7 @@ def p_contatti():
         sh('Modulo di contatto', 'Scriveteci', 'Scegliete l\'argomento: il messaggio arriva direttamente a chi se ne occupa.'),
         form_contatto(), side(['Il messaggio arriva a chi segue l\'argomento scelto.', 'Vi rispondiamo per email o per telefono.', 'Se serve, fissiamo un incontro.']))
     m += ('<section class="sec" id="sedi"><div class="wrap mapw"><div class="rv">%s%s<div class="sedi2"><div><p class="k">Sede operativa</p><p>%s</p></div><div><p class="k">Sede legale</p><p>%s</p></div></div>'
-          '<a class="btn line" href="%s" target="_blank" rel="noopener">Indicazioni stradali %s</a></div><figure class="mapf rv" style="--d:1">%s</figure></div></section>') % (
+          '<a class="btn line" href="%s" target="_blank" rel="noopener">Indicazioni stradali %s</a></div><figure class="mapf rv clip" style="--d:1">%s</figure></div></section>') % (
         sh('Dove siamo', '15 sedi tra Tirreno e Adriatico', 'La sede è a Prato. Magazzini e commesse in Toscana, Liguria, Emilia-Romagna, Lombardia, Veneto e Marche.'),
         regioni(), ADDR, LADDR, MAPS, ARR, mapsvg('mc'))
     m += cta('Cercate lavoro in magazzino?', 'Magazzinieri, carrellisti e addetti al picking nelle nostre sedi. Candidarsi richiede due minuti.', ('/lavora-con-noi', 'Lavora con noi'), None, 'benvenuto')
@@ -661,7 +712,7 @@ def p_404():
 
 def main():
     avg_colors()
-    for k, p in (('css', 'assets/style.css'), ('js', 'assets/site.js'), ('consent', 'assets/consent.js')):
+    for k, p in (('css', 'assets/style.css'), ('js', 'assets/site.js'), ('consent', 'assets/consent.js'), ('motion', 'assets/motion.js')):
         VER[k] = ver(p)
     for f in (p_home, p_azienda, p_servizi, p_deposito, p_consulenza, p_outsourcing, p_software, p_ecommerce, p_lab, p_contatti, p_lavora, p_404):
         f()
